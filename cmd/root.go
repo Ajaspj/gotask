@@ -81,6 +81,9 @@ func Execute(args []string, opts ...RootOption) int {
 	for _, opt := range opts {
 		opt(app)
 	}
+	defer func() {
+		_ = app.closeDB()
+	}()
 
 	rootCmd := newRootCmd(app)
 	rootCmd.SetArgs(args)
@@ -162,12 +165,7 @@ due dates, filtering, search, statistics, and JSON export — no server required
 			return nil
 		},
 		PersistentPostRunE: func(_ *cobra.Command, _ []string) error {
-			if app.db != nil {
-				err := database.Close(app.db)
-				app.db = nil
-				return err
-			}
-			return nil
+			return app.closeDB()
 		},
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			_, _ = fmt.Fprintln(app.out, app.theme.FormatBanner())
@@ -226,6 +224,15 @@ func (a *App) defaultExportPath(format string) string {
 	}
 	filename := fmt.Sprintf("tasks_%s.%s", a.clock().Format("20060102_150405"), ext)
 	return filepath.Join(dir, filename)
+}
+
+func (a *App) closeDB() error {
+	if a.db == nil {
+		return nil
+	}
+	err := database.Close(a.db)
+	a.db = nil
+	return err
 }
 
 func (a *App) cmdContext(cmd *cobra.Command) context.Context {
